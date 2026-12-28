@@ -187,7 +187,10 @@ test('real browser gameplay, presentation and lifecycle regressions', { timeout:
       fov: __menu.renderer.camera.fov,
       expected: window.__cameraBeforeResize,
     }));
-    assert.deepEqual(preserved.position, preserved.expected.position);
+    assert.equal(preserved.position.length, preserved.expected.position.length);
+    assert.ok(preserved.position.every((value, index) =>
+      Math.abs(value - preserved.expected.position[index]) <= 1e-9
+    ), `manual camera position must remain unchanged within floating-point tolerance: ${preserved.position} vs ${preserved.expected.position}`);
     assert.equal(preserved.fov, preserved.expected.fov);
     await page.evaluate(() => { __menu.renderer._cameraUserInteracted = false; });
     await page.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 2 });
