@@ -35,7 +35,7 @@ const DEFAULTS = {
   lowLatencyMode: false,
 
   // ── Graphics & Performance ──
-  trajectoryEnabled: false,
+  trajectoryEnabled: true,
   particlesEnabled: true,
   shotTrailsEnabled: true,
   quality: 'high', // 'low' | 'medium' | 'high'
