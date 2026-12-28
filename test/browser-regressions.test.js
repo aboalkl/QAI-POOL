@@ -223,9 +223,11 @@ test('real browser gameplay, presentation and lifecycle regressions', { timeout:
           lineCount: game.trajectory.activeLineCount,
         };
       } finally {
+        // Restore the live setting first, then restore the exact persisted state.
+        // This prevents settings.set() from recreating storage when it was absent.
+        settings.set('trajectoryEnabled', previousSetting);
         if (previousStorage === null) localStorage.removeItem(storageKey);
         else localStorage.setItem(storageKey, previousStorage);
-        settings.set('trajectoryEnabled', previousSetting);
       }
     });
     assert.equal(result.freshDefault, true, 'fresh installs should enable aim guidance');
