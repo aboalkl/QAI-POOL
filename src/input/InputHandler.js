@@ -97,9 +97,21 @@ export class InputHandler {
       this._activeTouchPointers.add(e.pointerId);
       if (this._activeTouchPointers.size > 1) {
         // A second finger switches the gesture from aiming to camera control.
-        // Suppress the pending release so a camera gesture can never fire a shot.
-        this.isDown = false;
-        this._capturedPointerId = null;
+        // Cancel the pending shot explicitly so the game exits CHARGING safely.
+        if (this.isDown) {
+          this.isDown = false;
+          this._capturedPointerId = null;
+          if (this.onMouseUp) {
+            this.onMouseUp({
+              type: 'pointercancel',
+              pointerType: 'touch',
+              button: 0,
+              clientX: e.clientX,
+              clientY: e.clientY,
+              preventDefault() {},
+            });
+          }
+        }
         this._suppressTouchRelease = true;
       }
     }
