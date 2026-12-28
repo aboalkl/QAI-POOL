@@ -37,6 +37,8 @@ export class Renderer {
 
     // Controls: Shift+left-drag = pan, Shift+right-drag = orbit; wheel = zoom.
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this._cameraUserInteracted = false;
+    this.controls.addEventListener('start', () => { this._cameraUserInteracted = true; });
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.05;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.05;
@@ -202,6 +204,7 @@ export class Renderer {
     if (e.pointerType === 'touch') {
       this._touchCameraPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this._touchCameraPointers.size === 2) {
+        this._cameraUserInteracted = true;
         const points = [...this._touchCameraPointers.values()];
         const dx = points[1].x - points[0].x;
         const dy = points[1].y - points[0].y;
@@ -222,6 +225,7 @@ export class Renderer {
     if (!mode) return;
 
     this._cameraDragMode = mode;
+    this._cameraUserInteracted = true;
     this._cameraLastX = e.clientX;
     this._cameraLastY = e.clientY;
     this._cameraPointerId = e.pointerId;
@@ -364,6 +368,7 @@ export class Renderer {
   }
 
   onWheel(e) {
+    this._cameraUserInteracted = true;
     const invX = (settings.get('invertMouseX') === true) ? -1 : 1;
     const invY = (settings.get('invertMouseY') === true) ? -1 : 1;
     let dx = e.deltaX * invX;
