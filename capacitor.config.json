@@ -1,0 +1,6 @@
+{
+  "appId": "com.cruse.qaipool",
+  "appName": "QAI POOL",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}
