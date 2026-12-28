@@ -54,6 +54,8 @@ export class Renderer {
     };
     this._shiftCameraControl = false;
     this._cameraDragMode = null;
+    this._touchCameraPointers = new Map();
+    this._touchGesture = null;
     this._cameraLastX = 0;
     this._cameraLastY = 0;
     this._cameraSpherical = new THREE.Spherical();
@@ -75,6 +77,7 @@ export class Renderer {
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
     window.addEventListener('blur', this._onBlur);
+    this.renderer.domElement.style.touchAction = 'none';
     this.renderer.domElement.addEventListener('pointerdown', this._onCameraPointerDown);
     window.addEventListener('pointermove', this._onCameraPointerMove);
     window.addEventListener('pointerup', this._onCameraPointerUp);
@@ -196,6 +199,18 @@ export class Renderer {
   }
 
   onCameraPointerDown(e) {
+    if (e.pointerType === 'touch') {
+      this._touchCameraPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this._touchCameraPointers.size === 2) {
+        const points = [...this._touchCameraPointers.values()];
+        const dx = points[1].x - points[0].x;
+        const dy = points[1].y - points[0].y;
+        this._touchGesture = { distance: Math.hypot(dx, dy), centerX: (points[0].x + points[1].x) / 2, centerY: (points[0].y + points[1].y) / 2 };
+        this._cameraDragMode = 'touch';
+        e.preventDefault();
+      }
+      return;
+    }
     let mode = null;
     if (this._shiftCameraControl && e.button === 0) {
       mode = 'pan';   // Shift + left drag = pan
@@ -218,7 +233,31 @@ export class Renderer {
   }
 
   onCameraPointerMove(e) {
-    if (!this._cameraDragMode) return;
+    if (e.pointerType === 'touch' && this._touchCameraPointers.has(e.pointerId)) {
+      this._touchCameraPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this._touchCameraPointers.size >= 2 && this._touchGesture) {
+        const points = [...this._touchCameraPointers.values()];
+        const dx = points[1].x - points[0].x;
+        const dy = points[1].y - points[0].y;
+        const distance = Math.max(1, Math.hypot(dx, dy));
+        const centerX = (points[0].x + points[1].x) / 2;
+        const centerY = (points[0].y + points[1].y) / 2;
+        const zoomFactor = this._touchGesture.distance / distance;
+        this._cameraOffset.copy(this.camera.position).sub(this.controls.target);
+        this._cameraOffset.multiplyScalar(zoomFactor);
+        const radius = THREE.MathUtils.clamp(this._cameraOffset.length(), this.controls.minDistance, this.controls.maxDistance);
+        this._cameraOffset.setLength(radius);
+        this.camera.position.copy(this.controls.target).add(this._cameraOffset);
+        const panSens = settings.get('cameraPanSens') || 1.0;
+        this.panCamera((centerX - this._touchGesture.centerX) * panSens, (centerY - this._touchGesture.centerY) * panSens);
+        this._touchGesture = { distance, centerX, centerY };
+        this.camera.lookAt(this.controls.target);
+        this._clampCameraToRoom();
+        e.preventDefault();
+      }
+      return;
+    }
+    if (!this._cameraDragMode || this._cameraDragMode === 'touch') return;
 
     const invX = (settings.get('invertMouseX') === true) ? -1 : 1;
     const invY = (settings.get('invertMouseY') === true) ? -1 : 1;
@@ -258,6 +297,12 @@ export class Renderer {
   }
 
   onCameraPointerUp(e) {
+    if (e.pointerType === 'touch') {
+      this._touchCameraPointers.delete(e.pointerId);
+      this._touchGesture = null;
+      if (this._touchCameraPointers.size < 2 && this._cameraDragMode === 'touch') this._cameraDragMode = null;
+      return;
+    }
     this._cameraDragMode = null;
     this._updateCameraCursor();
     if (this.renderer.domElement.releasePointerCapture) {
