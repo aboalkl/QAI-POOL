@@ -196,6 +196,45 @@ test('real browser gameplay, presentation and lifecycle regressions', { timeout:
     await page.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 2 });
   });
 
+  await t.test('aim trajectory defaults on while preserving an explicit saved preference', async () => {
+    const result = await page.evaluate(async () => {
+      const { SettingsStore, settings } = await import('/src/core/SettingsStore.js');
+      const storageKey = 'billiards_settings_v1';
+      const previousStorage = localStorage.getItem(storageKey);
+      const previousSetting = settings.get('trajectoryEnabled');
+      let freshDefault;
+      let savedOverride;
+      try {
+        localStorage.removeItem(storageKey);
+        const fresh = new SettingsStore();
+        freshDefault = fresh.get('trajectoryEnabled');
+        fresh.set('trajectoryEnabled', false);
+        savedOverride = new SettingsStore().get('trajectoryEnabled');
+
+        settings.resetKey('trajectoryEnabled');
+        const game = __menu.game;
+        game.setAimTrajectoryVisible(true);
+        game.updateTrajectory();
+        return {
+          freshDefault,
+          savedOverride,
+          gameSetting: game.trajectoryEnabled,
+          trajectoryVisible: game.trajectory.visible,
+          lineCount: game.trajectory.activeLineCount,
+        };
+      } finally {
+        if (previousStorage === null) localStorage.removeItem(storageKey);
+        else localStorage.setItem(storageKey, previousStorage);
+        settings.set('trajectoryEnabled', previousSetting);
+      }
+    });
+    assert.equal(result.freshDefault, true, 'fresh installs should enable aim guidance');
+    assert.equal(result.savedOverride, false, 'an explicit saved preference must be preserved');
+    assert.equal(result.gameSetting, true, 'new games should inherit the enabled default');
+    assert.equal(result.trajectoryVisible, true, 'aim guidance should be visible during aiming');
+    assert.ok(result.lineCount > 0, 'the default trajectory should draw a cue path');
+  });
+
   await t.test('trajectory predictor draws the cue path when enabled', async () => {
     const result = await page.evaluate(async () => {
       const { settings } = await import('/src/core/SettingsStore.js');
