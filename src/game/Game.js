@@ -2542,6 +2542,8 @@ export class Game {
     if (this.bothAI) return; // spectator mode: CameraDirector controls the camera
     this.renderer._cameraUserInteracted = false;
     this.renderer.overheadView = false;
+    this.camera.fov = Number(settings.get('cameraFov')) || CAMERA.fov;
+    this.camera.updateProjectionMatrix();
     this.renderer.controls.maxDistance = 700;
     this.screenShake?.cancel();
     const cam = this.camera;
@@ -2592,6 +2594,8 @@ export class Game {
     if (this.bothAI) return; // spectator mode: CameraDirector controls the camera
     this.screenShake?.cancel();
     const cam = this.camera;
+    cam.fov = Number(settings.get('cameraFov')) || CAMERA.fov;
+    cam.updateProjectionMatrix();
     this.renderer.overheadView = true;
     const tanFov = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
     const height = Math.max((this.tableProfile.depth + 40) / (2 * tanFov),
@@ -2612,6 +2616,8 @@ export class Game {
 
   _resetCameraFollow() {
     this.renderer.overheadView = false;
+    this.camera.fov = Number(settings.get('cameraFov')) || CAMERA.fov;
+    this.camera.updateProjectionMatrix();
     this.screenShake?.cancel();
     const cueBall = this.ballsManager?.getCueBall();
     if (cueBall && !cueBall.pocketed) {
@@ -3215,8 +3221,11 @@ export class Game {
       }
       case 'cameraFov':
         if (this.renderer && this.renderer.camera) {
-          this.renderer.camera.fov = Number(value) || 45;
+          this.renderer.camera.fov = Number(value) || CAMERA.fov;
           this.renderer.camera.updateProjectionMatrix();
+          if (this.cameraMode === 'free' && !this.renderer._cameraUserInteracted) {
+            this._fitFreeCameraToViewport();
+          }
         }
         break;
       case 'screenShakeIntensity':
