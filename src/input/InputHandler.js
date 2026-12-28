@@ -6,6 +6,8 @@ export class InputHandler {
     this.isDown = false;
     this.rightDown = false;
     this._capturedPointerId = null;
+    this._activeTouchPointers = new Set();
+    this._suppressTouchRelease = false;
 
     this.onMouseMove = null;
     this.onMouseDown = null;
@@ -45,6 +47,11 @@ export class InputHandler {
   }
 
   _handlePointerCancel(e) {
+    if (e.pointerType === 'touch') this._activeTouchPointers.delete(e.pointerId);
+    if (this._suppressTouchRelease && e.pointerType === 'touch') {
+      if (this._activeTouchPointers.size === 0) this._suppressTouchRelease = false;
+      return;
+    }
     // Treat pointer cancel/leave as mouse-up to prevent soft-lock
     if (this.isDown) {
       this.isDown = false;
@@ -86,6 +93,16 @@ export class InputHandler {
   }
 
   handlePointerDown(e) {
+    if (e.pointerType === 'touch') {
+      this._activeTouchPointers.add(e.pointerId);
+      if (this._activeTouchPointers.size > 1) {
+        // A second finger switches the gesture from aiming to camera control.
+        // Suppress the pending release so a camera gesture can never fire a shot.
+        this.isDown = false;
+        this._capturedPointerId = null;
+        this._suppressTouchRelease = true;
+      }
+    }
     if (!e.isPrimary || e.shiftKey) return;
     this.mouseX = e.clientX;
     this.mouseY = e.clientY;
@@ -124,6 +141,11 @@ export class InputHandler {
   handleMouseUp(e) {
     this.mouseX = e.clientX;
     this.mouseY = e.clientY;
+    if (e.pointerType === 'touch') this._activeTouchPointers.delete(e.pointerId);
+    if (this._suppressTouchRelease && e.pointerType === 'touch') {
+      if (this._activeTouchPointers.size === 0) this._suppressTouchRelease = false;
+      return;
+    }
     if (e.button === 0 && this.isDown) {
       this.isDown = false;
       this._capturedPointerId = null;
