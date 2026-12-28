@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - qai/mobile-controls
+  workflow_dispatch:
 
 permissions:
   contents: read
