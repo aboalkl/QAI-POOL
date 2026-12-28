@@ -19,6 +19,7 @@ export class Table {
     this._clothTextures = {};
 
     this.createPlayingSurface();
+    this.createBrandMark();
     this.createCushions();
     this.createPockets();
     this.createRails();
@@ -210,6 +211,62 @@ export class Table {
       slate.receiveShadow = true;
       this.meshGroup.add(slate);
     }
+  }
+
+  createBrandMark() {
+    // Owner branding is a lightweight transparent decal on the felt.
+    // Keep the exact Unicode string so the mixed-script logo is not rewritten.
+    const logoText = '𝒄𝒓𝒖𝒔𝒆 ڪــروز𓃮ᯓ𓆩';
+    const canvas = document.createElement('canvas');
+    canvas.width = 2048;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.direction = 'rtl';
+    let fontSize = 154;
+    ctx.font = `600 ${fontSize}px "Noto Sans Arabic", "Segoe UI", serif`;
+    while (ctx.measureText(logoText).width > canvas.width * 0.88 && fontSize > 48) {
+      fontSize -= 4;
+      ctx.font = `600 ${fontSize}px "Noto Sans Arabic", "Segoe UI", serif`;
+    }
+
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 5;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(7, 13, 24, 0.9)';
+    ctx.lineWidth = 13;
+    ctx.strokeText(logoText, canvas.width / 2, canvas.height / 2, canvas.width * 0.9);
+    ctx.fillStyle = '#D6B15E';
+    ctx.fillText(logoText, canvas.width / 2, canvas.height / 2, canvas.width * 0.9);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
+    texture.needsUpdate = true;
+    const material = new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    const markWidth = this.profile.width * 0.36;
+    const markHeight = markWidth / 4;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(markWidth, markHeight), material);
+    mesh.name = 'qai-owner-brand-mark';
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(0, 0.14, 0);
+    mesh.renderOrder = 3;
+    this.meshGroup.add(mesh);
+    this.brandMarkText = logoText;
+    this._themeMeshes.brandMark = mesh;
   }
 
   createCushions() {
