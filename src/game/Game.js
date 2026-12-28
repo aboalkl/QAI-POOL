@@ -144,6 +144,12 @@ export class Game {
     };
     this._updateCanvasRect();
     window.addEventListener('resize', this._updateCanvasRect);
+    this._onCameraViewportResize = () => {
+      if (this._initialized && this.cameraMode === 'free' && !this.renderer._cameraUserInteracted) {
+        this._fitFreeCameraToViewport();
+      }
+    };
+    window.addEventListener('resize', this._onCameraViewportResize);
   }
 
   async init(modeConfig = {}) {
@@ -2534,6 +2540,7 @@ export class Game {
 
   _resetCameraFree() {
     if (this.bothAI) return; // spectator mode: CameraDirector controls the camera
+    this.renderer._cameraUserInteracted = false;
     this.renderer.overheadView = false;
     this.renderer.controls.maxDistance = 700;
     this.screenShake?.cancel();
@@ -2545,6 +2552,39 @@ export class Game {
       this.renderer.controls.enabled = true;
       this.renderer.controls.update();
       this.renderer._clampCameraToRoom();
+    }
+    this._fitFreeCameraToViewport();
+  }
+
+  _fitFreeCameraToViewport() {
+    const cam = this.camera;
+    const profile = this.tableProfile;
+    if (!cam || !profile || !Number.isFinite(profile.width) || !Number.isFinite(profile.depth)) return;
+
+    const baseFov = Number(settings.get('cameraFov')) || CAMERA.fov;
+    const halfWidth = profile.width / 2 + 6;
+    const halfDepth = profile.depth / 2 + 6;
+    const corners = [];
+    for (const x of [-halfWidth, halfWidth]) {
+      for (const z of [-halfDepth, halfDepth]) {
+        corners.push(new THREE.Vector3(x, 8, z));
+      }
+    }
+
+    cam.fov = baseFov;
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld(true);
+    const fits = () => corners.every(point => {
+      const projected = point.clone().project(cam);
+      return Number.isFinite(projected.x) && Number.isFinite(projected.y) &&
+        Math.abs(projected.x) <= 0.88 && Math.abs(projected.y) <= 0.88 && projected.z >= -1 && projected.z <= 1;
+    });
+
+    for (let fov = baseFov; fov <= 85; fov += 0.5) {
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld(true);
+      if (fits()) break;
     }
   }
 
@@ -3421,6 +3461,10 @@ export class Game {
     if (this._updateCanvasRect) {
       window.removeEventListener('resize', this._updateCanvasRect);
       this._updateCanvasRect = null;
+    }
+    if (this._onCameraViewportResize) {
+      window.removeEventListener('resize', this._onCameraViewportResize);
+      this._onCameraViewportResize = null;
     }
 
     // Remove cue tip picker and its listeners
