@@ -237,6 +237,25 @@ test('real browser gameplay, presentation and lifecycle regressions', { timeout:
     assert.ok(result.lineCount > 0, 'the default trajectory should draw a cue path');
   });
 
+  await t.test('owner logo is embedded on the playing surface', async () => {
+    const result = await page.evaluate(() => {
+      const mark = __menu.game.table?._themeMeshes?.brandMark;
+      const texture = mark?.material?.map;
+      return {
+        text: __menu.game.table?.brandMarkText,
+        meshName: mark?.name,
+        attachedToTable: mark?.parent === __menu.game.table?.meshGroup,
+        textureSize: texture?.image ? [texture.image.width, texture.image.height] : null,
+        transparent: mark?.material?.transparent,
+      };
+    });
+    assert.equal(result.text, '𝒄𝒓𝒖𝒔𝒆 ڪــروز𓃮ᯓ𓆩');
+    assert.equal(result.meshName, 'qai-owner-brand-mark');
+    assert.equal(result.attachedToTable, true, 'logo decal must be part of the 3D table');
+    assert.deepEqual(result.textureSize, [2048, 512]);
+    assert.equal(result.transparent, true);
+  });
+
   await t.test('trajectory predictor draws the cue path when enabled', async () => {
     const result = await page.evaluate(async () => {
       const { settings } = await import('/src/core/SettingsStore.js');
