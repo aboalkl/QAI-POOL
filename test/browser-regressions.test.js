@@ -126,6 +126,92 @@ test('real browser gameplay, presentation and lifecycle regressions', { timeout:
     if (process.env.BROWSER_SCREENSHOT) await page.screenshot({ path: process.env.BROWSER_SCREENSHOT + '.game.png' });
   });
 
+  await t.test('free camera frames the full table on portrait and landscape viewports', async () => {
+    await menu();
+    await page.evaluate(() => __menu._startGame('freeplay'));
+    await page.waitForFunction(() => __menu.game?.state === 'AIM');
+    await page.evaluate(() => {
+      const game = __menu.game;
+      game._applyCameraMode('free');
+    });
+
+    for (const [width, height] of [[1440, 1000], [390, 844], [844, 390]]) {
+      await page.setViewport({ width, height, deviceScaleFactor: 2 });
+      await page.waitForFunction(() =>
+        __menu.renderer.width === innerWidth &&
+        __menu.renderer.height === innerHeight &&
+        Math.abs(__menu.game.camera.aspect - innerWidth / innerHeight) < 0.0001
+      );
+      const result = await page.evaluate(() => {
+        const game = __menu.game;
+        const camera = game.camera;
+        const profile = game.tableProfile;
+        camera.updateMatrixWorld(true);
+        const halfWidth = profile.width / 2 + 6;
+        const halfDepth = profile.depth / 2 + 6;
+        const points = [];
+        for (const x of [-halfWidth, halfWidth]) {
+          for (const z of [-halfDepth, halfDepth]) {
+            points.push(new (camera.position.constructor)(x, 8, z).project(camera).toArray());
+          }
+        }
+        return {
+          mode: game.cameraMode,
+          fov: camera.fov,
+          points,
+          userInteracted: game.renderer._cameraUserInteracted,
+        };
+      });
+      assert.equal(result.mode, 'free');
+      assert.equal(result.userInteracted, false);
+      for (const [x, y, z] of result.points) {
+        assert.ok(Math.abs(x) <= 0.9 && Math.abs(y) <= 0.9 && z >= -1 && z <= 1,
+          `table rail corner must remain visible at ${width}x${height}: ${[x, y, z]}`);
+      }
+    }
+
+    await page.evaluate(() => {
+      const renderer = __menu.renderer;
+      renderer._cameraUserInteracted = true;
+      renderer.camera.position.x += 5;
+      renderer.camera.updateMatrixWorld(true);
+      window.__cameraBeforeResize = {
+        position: renderer.camera.position.toArray(),
+        fov: renderer.camera.fov,
+      };
+    });
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+    await page.waitForFunction(() => __menu.renderer.width === innerWidth && __menu.renderer.height === innerHeight);
+    const preserved = await page.evaluate(() => ({
+      position: __menu.renderer.camera.position.toArray(),
+      fov: __menu.renderer.camera.fov,
+      expected: window.__cameraBeforeResize,
+    }));
+    assert.deepEqual(preserved.position, preserved.expected.position);
+    assert.equal(preserved.fov, preserved.expected.fov);
+    await page.evaluate(() => { __menu.renderer._cameraUserInteracted = false; });
+    await page.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 2 });
+  });
+
+  await t.test('trajectory predictor draws the cue path when enabled', async () => {
+    const result = await page.evaluate(async () => {
+      const { settings } = await import('/src/core/SettingsStore.js');
+      const game = __menu.game;
+      settings.set('trajectoryEnabled', true);
+      game.trajectoryEnabled = true;
+      game.setAimTrajectoryVisible(true);
+      game.updateTrajectory();
+      return {
+        visible: game.trajectory.visible,
+        groupVisible: game.trajectory.group.visible,
+        lineCount: game.trajectory.activeLineCount,
+      };
+    });
+    assert.equal(result.visible, true);
+    assert.equal(result.groupVisible, true);
+    assert.ok(result.lineCount > 0, 'aim trajectory should contain at least one visible line');
+  });
+
   await t.test('a mouse drag strikes the cue ball in the live physics world', async () => {
     await page.evaluate(() => { __menu.game.onboardingTips.hide(); });
     await page.keyboard.press('2');
